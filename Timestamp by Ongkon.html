@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timestamp by Ongkon</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#1b1b1f;color:#e6e6ea;display:flex;min-height:100vh}
+aside{width:300px;background:#26262c;padding:20px 18px;display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+h1{margin:0;font-size:24px;letter-spacing:2px;color:#ffb347}
+.by{margin:0 0 12px;font-style:italic;color:#cfcfd6}
+label{font-size:12px;font-weight:700;color:#cfcfd6;margin-top:10px}
+input,select,button{width:100%;padding:9px 10px;border-radius:6px;border:1px solid #44444c;background:#1b1b1f;color:#e6e6ea;font:inherit}
+button{cursor:pointer;background:#3a3a44}
+button:hover{background:#4a4a56}
+button.primary{background:#ffb347;color:#1b1b1f;font-weight:700;border:0}
+button.primary:hover{background:#ffc470}
+.spacer{flex:1}
+main{flex:1;display:flex;align-items:center;justify-content:center;padding:20px;min-width:0}
+canvas{max-width:100%;max-height:92vh;box-shadow:0 6px 30px #000a;display:none}
+#hint{color:#777;font-size:18px;text-align:center}
+@media(max-width:760px){body{flex-direction:column}aside{width:100%}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>TIMESTAMP</h1>
+  <p class="by">by Ongkon</p>
+  <button id="pick" class="primary">📂 Select Image</button>
+  <input type="file" id="file" accept="image/*" hidden>
+  <label>DATE &amp; TIME</label>
+  <input type="datetime-local" id="dt" step="60">
+  <button id="now">Use current date/time</button>
+  <label>STYLE PRESET</label>
+  <select id="preset"></select>
+  <label>POSITION</label>
+  <select id="pos">
+    <option>Bottom Right</option><option>Bottom Left</option>
+    <option>Top Right</option><option>Top Left</option>
+  </select>
+  <label>SAVE AS</label>
+  <select id="fmt"><option value="jpeg">JPG (high quality)</option><option value="png">PNG</option></select>
+  <div class="spacer"></div>
+  <button id="save" class="primary">💾 Save Image</button>
+</aside>
+<main>
+  <div id="hint">Select an image to begin</div>
+  <canvas id="cv"></canvas>
+</main>
+<script>
+const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const p2=n=>String(n).padStart(2,"0");
+const h12=d=>p2(d.getHours()%12||12);
+const ap=d=>d.getHours()<12?"AM":"PM";
+
+const PRESETS={
+ canon:{name:"1. Canon Classic White",kind:"text",font:"Arial, Helvetica, sans-serif",weight:"400",scale:.042,color:"#ffffff",alpha:.94,shadow:true,
+  fmt:d=>[`${M[d.getMonth()]} ${p2(d.getDate())}, ${d.getFullYear()} ${h12(d)}:${p2(d.getMinutes())} ${ap(d)}`]},
+ film:{name:"2. Film Orange (35mm)",kind:"seg",scale:.055,color:"#ff8014",glow:true,
+  fmt:d=>[`'${String(d.getFullYear()).slice(2)} ${p2(d.getMonth()+1)} ${p2(d.getDate())}`]},
+ nikon:{name:"3. Nikon Yellow",kind:"text",font:"Consolas, 'Courier New', monospace",weight:"700",scale:.040,color:"#ffd628",alpha:.95,shadow:true,
+  fmt:d=>[`${d.getFullYear()}/${p2(d.getMonth()+1)}/${p2(d.getDate())}  ${p2(d.getHours())}:${p2(d.getMinutes())}`]},
+ sony:{name:"4. Sony Red Digital",kind:"seg",scale:.050,color:"#ff2d28",glow:true,
+  fmt:d=>[`${p2(d.getDate())}.${p2(d.getMonth()+1)}.${d.getFullYear()}  ${p2(d.getHours())}:${p2(d.getMinutes())}`]},
+ pro:{name:"5. Pro Minimal (2-line)",kind:"text",font:"'Segoe UI', Arial, sans-serif",weight:"600",scale:.030,color:"#ffffff",alpha:.82,shadow:true,
+  fmt:d=>[`${p2(d.getDate())} ${M[d.getMonth()].toUpperCase()} ${d.getFullYear()}`,`${h12(d)}:${p2(d.getMinutes())}:${p2(d.getSeconds())} ${ap(d)}`]}
+};
+
+/* 7-segment */
+const SEGS={0:"abcdef",1:"bc",2:"abged",3:"abgcd",4:"fgbc",5:"afgcd",6:"afgedc",7:"abc",8:"abcdefg",9:"abcdfg"};
+function segW(txt,h){let w=0;const dw=h*.56,g=h*.28;
+ for(const c of txt)w+=(/\d/.test(c)?dw:".:'".includes(c)?h*.22:h*.30)+g;return w-g;}
+function drawSeg(ctx,txt,x,y,h){
+ const w=h*.56,g=h*.28,t=h*.13;
+ for(const c of txt){
+  if(/\d/.test(c)){
+   const r={a:[x+t,y,w-2*t,t],g:[x+t,y+h/2-t/2,w-2*t,t],d:[x+t,y+h-t,w-2*t,t],
+    f:[x,y+t*1.1,t,h/2-t*1.2],b:[x+w-t,y+t*1.1,t,h/2-t*1.2],
+    e:[x,y+h/2+t*.1,t,h/2-t*1.2],c:[x+w-t,y+h/2+t*.1,t,h/2-t*1.2]};
+   for(const s of SEGS[c])ctx.fillRect(...r[s]);
+   x+=w+g;
+  }else if(c===":"){ctx.fillRect(x,y+h*.3-t/2,t,t);ctx.fillRect(x,y+h*.7-t/2,t,t);x+=h*.22+g;}
+  else if(c==="."){ctx.fillRect(x,y+h-t,t,t);x+=h*.22+g;}
+  else if(c==="'"){ctx.beginPath();ctx.moveTo(x+t,y);ctx.lineTo(x+2*t,y);ctx.lineTo(x+t,y+h*.28);ctx.lineTo(x,y+h*.28);ctx.fill();x+=h*.22+g;}
+  else x+=h*.30+g;
+ }
+}
+
+function render(cv,img,date,key,pos,maxDim){
+ let W=img.naturalWidth,H=img.naturalHeight;
+ if(maxDim&&Math.max(W,H)>maxDim){const s=maxDim/Math.max(W,H);W=Math.round(W*s);H=Math.round(H*s);}
+ cv.width=W;cv.height=H;
+ const ctx=cv.getContext("2d");
+ ctx.drawImage(img,0,0,W,H);
+ const p=PRESETS[key],m=Math.min(W,H),size=Math.max(10,Math.round(m*p.scale));
+ const lines=p.fmt(date),lh=size*(p.kind==="seg"?1.4:1.25),margin=m*.04;
+ ctx.textBaseline="top";
+ if(p.kind==="text")ctx.font=`${p.weight} ${size}px ${p.font}`;
+ const widths=lines.map(l=>p.kind==="seg"?segW(l,size):ctx.measureText(l).width);
+ const tw=Math.max(...widths),th=lh*(lines.length-1)+size;
+ const right=pos.includes("Right"),bottom=pos.includes("Bottom");
+ const x0=right?W-margin-tw:margin,y0=bottom?H-margin-th:margin;
+ ctx.fillStyle=p.color;
+ const passes=p.glow?2:1;
+ for(let k=0;k<passes;k++){
+  ctx.save();
+  if(p.glow){ctx.shadowColor=p.color;ctx.shadowBlur=k===0?size/2.5:size/8;}
+  else if(p.shadow){ctx.shadowColor="rgba(0,0,0,.8)";ctx.shadowBlur=size/9;ctx.shadowOffsetX=ctx.shadowOffsetY=size/16;}
+  ctx.globalAlpha=p.alpha??1;
+  lines.forEach((l,i)=>{
+   const x=right?x0+tw-widths[i]:x0,y=y0+i*lh;
+   if(p.kind==="seg")drawSeg(ctx,l,x,y,size);else ctx.fillText(l,x,y);
+  });
+  ctx.restore();
+ }
+}
+
+/* UI */
+const $=id=>document.getElementById(id);
+const cv=$("cv"),presetSel=$("preset");
+let img=null,fname="photo";
+for(const k in PRESETS){const o=document.createElement("option");o.value=k;o.textContent=PRESETS[k].name;presetSel.appendChild(o);}
+const toLocal=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+$("dt").value=toLocal(new Date());
+function getDate(){const v=$("dt").value;return v?new Date(v):new Date();}
+function refresh(){if(img)render(cv,img,getDate(),presetSel.value,$("pos").value,1600);}
+$("pick").onclick=()=>$("file").click();
+$("file").onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ fname=f.name.replace(/\.[^.]+$/,"");
+ if(f.lastModified)$("dt").value=toLocal(new Date(f.lastModified));
+ const im=new Image();
+ im.onload=()=>{img=im;$("hint").style.display="none";cv.style.display="block";refresh();};
+ im.src=URL.createObjectURL(f);
+};
+$("now").onclick=()=>{$("dt").value=toLocal(new Date());refresh();};
+["dt","preset","pos"].forEach(id=>$(id).addEventListener("input",refresh));
+$("save").onclick=()=>{
+ if(!img){alert("Please select an image first.");return;}
+ const out=document.createElement("canvas");
+ render(out,img,getDate(),presetSel.value,$("pos").value,0);
+ const type="image/"+$("fmt").value;
+ out.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);
+  a.download=`${fname}_timestamp.${$("fmt").value==="png"?"png":"jpg"}`;a.click();},type,.97);
+};
+</script>
+</body>
+</html>
